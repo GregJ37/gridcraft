@@ -68,6 +68,30 @@ impl SheetApp {
         }
     }
 
+    /// Paste Special from the ribbon, a menu, a shortcut or its dialog reads the system clipboard
+    /// as Paste does: when another app copied after GridCraft did, its text goes to the engine as
+    /// `text` (with the HTML flavour), so Paste Values works on a copy from a browser or another
+    /// spreadsheet. GridCraft's own copy, a pending cut, and calls that already name `text` are
+    /// left as they are.
+    pub(crate) fn with_clipboard_text(&mut self, mut params: Json) -> Json {
+        if params.get("text").is_some() || !params.is_object() {
+            return params;
+        }
+        let Some(text) = self.system_clipboard_text() else { return params };
+        let ours = self.session.clipboard.is_some() && self.clipboard_text_at_copy.as_ref() == Some(&text);
+        if ours || Self::same_clipboard_text(Some(&text), self.cut_text.as_deref()) {
+            return params;
+        }
+        let html = self.services.paste_html.as_mut().and_then(|read| read());
+        if let Some(p) = params.as_object_mut() {
+            p.insert("text".into(), json!(text));
+            if let Some(html) = html {
+                p.insert("html".into(), json!(html));
+            }
+        }
+        params
+    }
+
     /// `data.fromClipboard {delimiter?, at?}`: the text on the system clipboard, imported as
     /// `data.fromTextCsv` imports text: into a new sheet as a table, or at the cell `at`. Without
     /// a `delimiter` the engine picks comma, semicolon or tab by the text.

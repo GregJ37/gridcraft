@@ -9682,3 +9682,27 @@ fn convert_to_comments_respects_sheet_protection() {
     s.execute("review.unprotectSheet", json!({})).unwrap();
     assert_eq!(s.execute("review.convertToComments", json!({})).unwrap()["converted"], 1);
 }
+
+#[test]
+fn paste_values_takes_text_another_app_copied_and_keeps_it_from_calculating() {
+    let mut s = s();
+    // Nothing copied in GridCraft: the other app's text is pasted, and a formula-looking entry
+    // stays the text it is.
+    s.execute("edit.pasteSpecial", json!({"what": "values", "at": "A1", "text": "=1+2\t5\n"})).unwrap();
+    assert!(formula_at(&s, "A1").is_none());
+    assert_eq!(v(&s, "A1"), Value::text("=1+2"));
+    assert!(matches!(v(&s, "B1"), Value::Number(_)));
+    // GridCraft's own copy still pastes as its own: the same text means the same copy.
+    s.execute("cell.set", json!({"cell": "C1", "input": "=2*3"})).unwrap();
+    let copied = s.execute("edit.copy", json!({"range": "C1"})).unwrap();
+    let text = copied["text"].as_str().unwrap().to_string();
+    s.execute("edit.pasteSpecial", json!({"what": "formulas", "at": "D1", "text": text})).unwrap();
+    assert!(formula_at(&s, "D1").is_some());
+    // Newer text from another app wins over GridCraft's earlier copy.
+    s.execute("edit.pasteSpecial", json!({"what": "values", "at": "E1", "text": "fresh"})).unwrap();
+    assert_eq!(v(&s, "E1"), Value::text("fresh"));
+    // Options that need copied cells say so instead of pasting something else.
+    assert!(s.execute("edit.pasteSpecial", json!({"what": "formats", "at": "F1", "text": "other"})).is_err());
+    assert!(s.execute("edit.pasteSpecial", json!({"what": "values", "transpose": true, "at": "F1", "text": "other"})).is_err());
+    assert_eq!(v(&s, "F1"), Value::Empty);
+}

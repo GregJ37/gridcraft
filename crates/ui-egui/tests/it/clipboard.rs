@@ -778,3 +778,31 @@ fn paste_data_in_the_cell_menu_splits_the_clipboard_text_into_columns_at_the_cel
     assert_eq!(value_at(&h, "C4"), Some(Value::number(1.0)));
     assert_eq!(value_at(&h, "D4"), Some(Value::from("a; b")));
 }
+
+#[test]
+fn paste_values_pastes_what_another_app_copied() {
+    // Ctrl+Shift+V with text another app copied: its entries land as values, and one that looks
+    // like a formula stays text instead of calculating.
+    let (clipboard, services) = system_clipboard("=SUM(1,2)\t7\n");
+    let mut h = harness(services);
+    h.state_mut().run("selection.set", json!({"cell": "D4"})).unwrap();
+    let ctrl_shift = Modifiers { ctrl: true, shift: true, command: true, ..Modifiers::NONE };
+    for pressed in [true, false] {
+        h.input_mut().events.push(Event::Key { key: egui::Key::V, physical_key: Some(egui::Key::V), pressed, repeat: false, modifiers: ctrl_shift });
+    }
+    h.run_steps(2);
+    assert!(h.state().message.is_none(), "{:?}", h.state().message);
+    assert_eq!(value_at(&h, "D4"), Some(Value::from("=SUM(1,2)")));
+    assert_eq!(value_at(&h, "E4"), Some(Value::number(7.0)));
+
+    // GridCraft's own copy is still on the clipboard: Paste Values pastes its values, not the
+    // formula.
+    h.state_mut().run("cell.set", json!({"cell": "A3", "input": "=B2*2"})).unwrap();
+    let copied = h.state_mut().run("edit.copy", json!({"range": "A3"})).unwrap();
+    clipboard.borrow_mut().0 = copied["text"].as_str().unwrap().to_string();
+    h.state_mut().run("selection.set", json!({"cell": "G9"})).unwrap();
+    h.state_mut().run_or_alert("edit.pasteSpecial", json!({"what": "values"}));
+    let sh = h.state().session.active().unwrap().wb.active().unwrap();
+    assert!(sh.cell(CellRef::parse("G9").unwrap()).unwrap().formula.is_none());
+    assert_eq!(value_at(&h, "G9"), Some(Value::number(84.0)));
+}

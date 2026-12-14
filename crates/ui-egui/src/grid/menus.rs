@@ -134,6 +134,7 @@ pub(super) fn context_menu(app: &mut SheetApp, ui: &mut egui::Ui) {
                 ("Copy", "edit.copy"),
                 ("Copy as Markdown Table", "edit.copyMarkdown"),
                 ("Paste", "edit.paste"),
+                ("Paste Values", "ui:pasteValues"),
                 ("Paste Special…", "ui:pasteSpecial"),
                 ("Paste Data…", "ui:pasteData"),
                 ("-", ""),
@@ -182,6 +183,7 @@ pub(super) fn context_menu(app: &mut SheetApp, ui: &mut egui::Ui) {
                     close = true;
                     match id {
                         "ui:pasteSpecial" => app.open_dialog("pasteSpecial", json!({})),
+                        "ui:pasteValues" => app.run_or_alert("edit.pasteSpecial", json!({"what": "values"})),
                         "ui:pasteData" => {
                             // Where Paste pastes: the selection's top-left cell.
                             let at = app.session.active().map(|d| d.selection.current().start.a1());

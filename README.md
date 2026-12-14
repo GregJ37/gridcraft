@@ -146,6 +146,10 @@ In Paste Special, **T/V/F/C** select formats/values/formulas/comments, and **E**
 Transpose. **Enter** applies the selected options; **Escape** cancels the dialog.
 These letters also work with Alt held on Windows/Linux/BSD.
 
+**Ctrl+Shift+V** (Command+Shift+V on macOS), or **Paste Values** on a cell's right-click menu,
+pastes values only. It works on cells copied in GridCraft and on text copied in another app; an
+entry from another app that looks like a formula is pasted as text.
+
 Escape backs out one keytip level; Alt/F10 again exits keytips. Clicking, scrolling,
 or switching windows cancels navigation. Access keys do not start while editing text
 or using another dialog. This is initial support for these Home and legacy paths;

@@ -491,6 +491,7 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
     }
     if confirm && let Some(cmd) = d.command {
         let params = build_params(&d);
+        let params = if cmd == "edit.pasteSpecial" { app.with_clipboard_text(params) } else { params };
         match d.validate_page_setup_target(app).and_then(|()| app.run(cmd, params)) {
             Ok(r) => {
                 open = false;
