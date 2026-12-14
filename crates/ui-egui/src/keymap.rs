@@ -232,6 +232,8 @@ fn lookup_platform_letters(ctx: LookupContext) -> Option<Shortcut> {
         Period if cmd && s => run("home.increaseFontSize"),
         Comma if cmd && s => run("home.decreaseFontSize"),
         Space if cmd && s => run("edit.selectAll"),
+        // Ctrl+Shift+V (Command+Shift+V on a Mac) pastes values only.
+        V if cmd && s => Shortcut::Run("edit.pasteSpecial", json!({"what": "values"})),
         _ => return None,
     })
 }

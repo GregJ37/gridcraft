@@ -1,4 +1,4 @@
-use super::clipboard::What;
+use super::clipboard::{What, paste_text};
 use super::{
     Cell, CellRef, EngineError, Formula, Json, RangeRef, Result, Session, StyleId, Value, bad, bool_param, cell_param_on, edit, json, str_param,
     target_sheet,
@@ -6,6 +6,12 @@ use super::{
 
 #[allow(clippy::cognitive_complexity)] // The command applies the selected paste mode in one atomic edit.
 pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
+    // Text another app put on the system clipboard after GridCraft's last copy.
+    if let Some(text) = str_param(p, "text")
+        && s.clipboard.as_ref().is_none_or(|c| !super::clipboard::same_copy(&c.text, text))
+    {
+        return paste_special_text(s, p, text);
+    }
     let Some(clip) = s.clipboard.clone() else { return Err(EngineError::Other("Nothing to paste.".into())) };
     let what = match str_param(p, "what").unwrap_or("all") {
         "all" => What::All,
@@ -801,4 +807,27 @@ pub(crate) fn check_python_fits(py: &gridcraft_model::PyCode, sheet: &str, at: C
         at.a1(),
         gridcraft_model::python::MAX_FORMULA_CHARS
     )))
+}
+
+/// Paste Special on text another app copied. The text holds values only, with no formulas,
+/// formats, notes or widths of its own, so the choices that paste values (or everything) paste
+/// it, and the rest say why they can't.
+fn paste_special_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
+    let values_only = match str_param(p, "what").unwrap_or("all") {
+        "values" | "valuesAndNumberFormats" => true,
+        "all" | "allExceptBorders" | "formulas" | "formulasAndNumberFormats" => false,
+        "formats" | "comments" | "notes" | "validation" | "columnWidths" => {
+            return Err(EngineError::Other(
+                "Text copied from another app has no formatting, notes, validation or column widths to paste. Paste it as values instead.".into(),
+            ));
+        }
+        other => return Err(bad("edit.pasteSpecial", format!("unknown `what`: {other}"))),
+    };
+    let op = str_param(p, "operation").unwrap_or("none");
+    if op != "none" || ["skipBlanks", "transpose", "link"].iter().any(|k| bool_param(p, k).unwrap_or(false)) {
+        return Err(EngineError::Other(
+            "Operations, Skip Blanks, Transpose and Paste Link work on cells copied in GridCraft. Text copied from another app can be pasted as values.".into(),
+        ));
+    }
+    paste_text(s, p, text, values_only)
 }

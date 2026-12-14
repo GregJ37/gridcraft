@@ -329,9 +329,9 @@ pub(super) enum What {
 pub(super) fn paste(s: &mut Session, p: &Json) -> Result<Json> {
     // External text (from the system clipboard) when it differs from ours.
     if let Some(text) = str_param(p, "text")
-        && s.clipboard.as_ref().is_none_or(|c| c.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n']))
+        && s.clipboard.as_ref().is_none_or(|c| !same_copy(&c.text, text))
     {
-        return paste_text(s, p, text);
+        return paste_text(s, p, text, false);
     }
     if s.clipboard.is_none() {
         return Err(EngineError::Other("Nothing to paste.".into()));
@@ -373,7 +373,14 @@ pub(super) fn range_move(s: &mut Session, p: &Json) -> Result<Json> {
     moved
 }
 
-fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
+/// Whether text from the system clipboard is GridCraft's own copy: trailing line breaks don't count.
+pub(super) fn same_copy(ours: &str, text: &str) -> bool {
+    ours.trim_end_matches(['\r', '\n']) == text.trim_end_matches(['\r', '\n'])
+}
+
+/// Pastes tab-separated text from the system clipboard as typed entries. With `values_only`, an
+/// entry that would become a formula is kept as the text it is, so nothing pasted recalculates.
+pub(super) fn paste_text(s: &mut Session, p: &Json, text: &str, values_only: bool) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let at = cell_param_on(s, p, "at", sheet)?.unwrap_or(s.doc()?.selection.current().start);
     let rows: Vec<Vec<String>> = parse_tsv(text);
@@ -388,6 +395,9 @@ fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
             for (ci, v) in row.iter().enumerate() {
                 let Some(c) = at.offset(ri as i64, ci as i64) else { continue };
                 let mut cell = input_to_cell(v, sheet, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(v.as_str()))));
+                if values_only && cell.as_ref().is_some_and(|cl| cl.formula.is_some()) {
+                    cell = Some(Cell::value(Value::text(v.as_str())));
+                }
                 if let Some(cl) = cell.as_mut() {
                     numeric_from_html(cl, v, html.get(ri).and_then(|r| r.get(ci)), &mut cx.wb);
                 }
